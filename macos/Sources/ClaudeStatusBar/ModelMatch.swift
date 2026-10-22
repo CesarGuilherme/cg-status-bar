@@ -46,10 +46,13 @@ enum ModelMatch {
             .map(\.element)
     }
 
-    /// The transcript does not say whether the 1M window is on, but a prompt
-    /// past 200k can only fit in it.
-    static func contextWindow(used: Int) -> Int {
-        used > 200_000 ? 1_000_000 : 200_000
+    /// The transcript does not say the window size. Claude 5 models run with
+    /// 1M (the CLI's % confirms it); older ones with 200k, unless a prompt past
+    /// that shows the 1M window is on.
+    static func contextWindow(used: Int, model: String? = nil) -> Int {
+        let parts = (model ?? "").split(separator: "-")
+        let major = parts.count > 2 ? Int(parts[2]) : nil
+        return used > 200_000 || (major ?? 0) >= 5 ? 1_000_000 : 200_000
     }
 
     /// "claude-opus-5-5" → "Opus 5.5", "claude-haiku-4-5-20251001" → "Haiku 4.5".

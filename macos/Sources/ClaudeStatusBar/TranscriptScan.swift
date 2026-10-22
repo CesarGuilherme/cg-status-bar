@@ -133,8 +133,8 @@ enum TranscriptScan {
         return root.appendingPathComponent(name, isDirectory: true)
     }
 
-    /// The project's session transcripts, newest first.
-    static func recent(cwd: String, root: URL = projectsRoot, fileManager: FileManager = .default) -> [String] {
+    /// The project's session transcripts written since `since`, newest first.
+    static func recent(cwd: String, since: Date = .distantPast, root: URL = projectsRoot, fileManager: FileManager = .default) -> [String] {
         let key = URLResourceKey.contentModificationDateKey
         guard let files = try? fileManager.contentsOfDirectory(
             at: folder(cwd: cwd, root: root),
@@ -143,6 +143,7 @@ enum TranscriptScan {
         return files
             .filter { $0.pathExtension == "jsonl" }
             .map { ($0.path, (try? $0.resourceValues(forKeys: [key]).contentModificationDate) ?? .distantPast) }
+            .filter { $0.1 >= since }
             .sorted { $0.1 > $1.1 }
             .map(\.0)
     }

@@ -196,13 +196,31 @@ struct SessionTests {
     @Test func quietProcessTakesTheNewestUnclaimedTranscriptOfItsFolder() {
         let resumed = ProcessSnapshot(pid: 1, elapsed: "1", command: "claude --resume 11111111-1111-1111-1111-111111111111", cwd: "/p", openJSONL: [], envModel: nil)
         let quiet = ProcessSnapshot(pid: 2, elapsed: "1", command: "claude", cwd: "/p", openJSONL: [], envModel: nil)
-        let guessed = SessionLogic.guessTranscripts([resumed, quiet]) { _ in
+        let guessed = SessionLogic.guessTranscripts([resumed, quiet]) { _, _ in
             ["/x/11111111-1111-1111-1111-111111111111.jsonl", "/x/22222222-2222-2222-2222-222222222222.jsonl"]
         }
         #expect(guessed[0].openJSONL.isEmpty)
         #expect(guessed[1].openJSONL == ["/x/22222222-2222-2222-2222-222222222222.jsonl"])
         #expect(TranscriptScan.folder(cwd: "/Volumes/SSD_CESAR/Developer/claude_status_bar", root: URL(fileURLWithPath: "/r")).lastPathComponent
             == "-Volumes-SSD-CESAR-Developer-claude-status-bar")
+    }
+
+    @Test func claude5ModelsMeasureContextAgainst1M() {
+        #expect(ModelMatch.contextWindow(used: 80_000, model: "claude-sonnet-5-5") == 1_000_000)
+        #expect(ModelMatch.contextWindow(used: 80_000, model: "claude-opus-4-1") == 200_000)
+        #expect(ModelMatch.contextWindow(used: 300_000, model: "claude-opus-4-1") == 1_000_000)
+        #expect(ModelMatch.contextWindow(used: 80_000) == 200_000)
+    }
+
+    @Test func freshProcessDoesNotInheritATranscriptOlderThanItself() {
+        let fresh = ProcessSnapshot(pid: 3, elapsed: "01:05", command: "claude", cwd: "/p", openJSONL: [], envModel: nil)
+        let now = Date()
+        var asked: Date?
+        let guessed = SessionLogic.guessTranscripts([fresh], now: now) { _, since in asked = since; return [] }
+        #expect(guessed[0].openJSONL.isEmpty)
+        #expect(asked == now.addingTimeInterval(-65))
+        #expect(SessionLogic.elapsedSeconds("1-02:03:04") == 93784)
+        #expect(SessionLogic.elapsedSeconds("05:33") == 333)
     }
 
     @Test func transcriptCountsEachMessageOnceAndKeepsTheLastContext() throws {

@@ -178,10 +178,13 @@ enum SessionLogic {
 
     /// Claude Code does not keep its transcript open between writes, so a
     /// process without `--resume` often shows no file. Each such process takes
-    /// the newest transcript in its project folder that no other process claimed.
+    /// the newest transcript in its project folder that no other process claimed
+    /// and that was written since the process started: a brand-new session has
+    /// no transcript until its first message, and must not inherit an old one.
     static func guessTranscripts(
         _ processes: [ProcessSnapshot],
-        recent: (String) -> [String]
+        now: Date = Date(),
+        recent: (String, Date) -> [String]
     ) -> [ProcessSnapshot] {
         var claimed = Set<String>()
         for process in processes {
@@ -191,7 +194,8 @@ enum SessionLogic {
             guard sessionID(command: process.command, openJSONL: process.openJSONL) == nil,
                   let cwd = process.cwd
             else { return process }
-            for path in recent(cwd) {
+            let started = now.addingTimeInterval(-(elapsedSeconds(process.elapsed) ?? 0))
+            for path in recent(cwd, started) {
                 guard let id = firstUUID(in: URL(fileURLWithPath: path).lastPathComponent),
                       claimed.insert(id).inserted else { continue }
                 var copy = process
@@ -200,6 +204,15 @@ enum SessionLogic {
             }
             return process
         }
+    }
+
+    /// `ps` etime: `[[dd-]hh:]mm:ss`.
+    static func elapsedSeconds(_ etime: String) -> TimeInterval? {
+        let dayParts = etime.split(separator: "-", maxSplits: 1).map(String.init)
+        let days = dayParts.count == 2 ? Double(dayParts[0]) : 0
+        let clock = (dayParts.last ?? "").split(separator: ":").map { Double($0) }
+        guard let days, !clock.isEmpty, clock.count <= 3, !clock.contains(where: { $0 == nil }) else { return nil }
+        return days * 86400 + clock.reduce(0) { $0 * 60 + $1! }
     }
 
     /// Transcript files for the open sessions, so the scan reads them even
@@ -227,7 +240,7 @@ enum SessionLogic {
             var copy = session
             if let model = state.model { copy.model = model }
             if let used = state.context {
-                copy.context = min(100, Double(used) / Double(ModelMatch.contextWindow(used: used)) * 100)
+                copy.context = min(100, Double(used) / Double(ModelMatch.contextWindow(used: used, model: copy.model)) * 100)
             }
             let total = state.total.tokens
             if total > 0 { copy.tokens = total }

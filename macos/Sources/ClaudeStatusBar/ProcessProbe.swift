@@ -56,7 +56,7 @@ enum ProcessProbe {
                 envModel: envModel
             )
         }
-        return SessionLogic.guessTranscripts(found) { TranscriptScan.recent(cwd: $0) }
+        return SessionLogic.guessTranscripts(found) { TranscriptScan.recent(cwd: $0, since: $1) }
     }
 
     private static func workingDirectory(pid: Int) -> String? {
