@@ -90,6 +90,15 @@ enum Threshold {
     enum Level: Sendable { case green, yellow, red }
 }
 
+/// `costUsdTicks` is 10¹⁰ ticks per US dollar (Grok's session usage files).
+enum GrokCost {
+    static let usdDivisor: Double = 10_000_000_000
+
+    static func usd(ticks: Int) -> Double {
+        Double(ticks) / usdDivisor
+    }
+}
+
 enum Money {
     /// Costs come in USD, the currency Anthropic bills in. Converted to the
     /// region's currency they are an estimate at market rate (the card's bank

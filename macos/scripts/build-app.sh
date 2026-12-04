@@ -1,22 +1,22 @@
 #!/bin/bash
-# Builds macos/build/ClaudeStatusBar.app from the SwiftPM release binary.
+# Builds macos/build/CGStatusBar.app from the SwiftPM release binary.
 # Signed for this Mac: enough for SMAppService login items.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift build -c release
 bins="$(swift build -c release --show-bin-path)"
-bin="$bins/ClaudeStatusBar"
-app="build/ClaudeStatusBar.app"
+bin="$bins/CGStatusBar"
+app="build/CGStatusBar.app"
 
 rm -rf "$app" build/AppIcon.iconset
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$bin" "$app/Contents/MacOS/ClaudeStatusBar"
+cp "$bin" "$app/Contents/MacOS/CGStatusBar"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 # Translations and the Claude mark: Bundle.module looks for this bundle in Contents/Resources.
-cp -R "$bins/ClaudeStatusBar_ClaudeStatusBar.bundle" "$app/Contents/Resources/"
+cp -R "$bins/CGStatusBar_CGStatusBar.bundle" "$app/Contents/Resources/"
 
-swift scripts/make-icon.swift build/AppIcon.iconset Sources/ClaudeStatusBar/Resources/claude.svg
+swift scripts/make-icon.swift build/AppIcon.iconset Sources/CGStatusBar/Resources/claude.svg
 iconutil -c icns build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 
 # A development certificate keeps the signature stable across rebuilds, so the

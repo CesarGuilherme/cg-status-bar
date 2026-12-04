@@ -23,6 +23,9 @@ struct MenuBarLabel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     MiniMeter(title: "5h", percent: model.usage?.fiveHour?.utilization)
                     MiniMeter(title: "7d", percent: model.usage?.sevenDay?.utilization)
+                    if model.grokWeekly != nil {
+                        MiniMeter(title: "wk", percent: model.grokWeekly?.percent)
+                    }
                 }
             }
             .animation(.snappy, value: working)
@@ -44,13 +47,18 @@ struct MenuBarLabel: View {
     private var helpText: String {
         let five = percent(model.usage?.fiveHour?.utilization)
         let seven = percent(model.usage?.sevenDay?.utilization)
+        if let week = model.grokWeekly?.percent {
+            return L10n.tr("5h %1$@, 7d %2$@, week %3$@. %4$d live sessions", five, seven, percent(week), model.sessions.count)
+        }
         return L10n.tr("5h %1$@, 7d %2$@. %3$d live sessions", five, seven, model.sessions.count)
     }
 
     private var accessibilityText: String {
         let five = model.usage?.fiveHour?.utilization.map { L10n.tr("5 hours %d percent", Int($0.rounded())) } ?? L10n.tr("5 hours, no reading")
         let seven = model.usage?.sevenDay?.utilization.map { L10n.tr("7 days %d percent", Int($0.rounded())) } ?? L10n.tr("7 days, no reading")
-        return L10n.tr("%1$@, %2$@, %3$d live sessions", five, seven, model.sessions.count)
+        let base = L10n.tr("%1$@, %2$@, %3$d live sessions", five, seven, model.sessions.count)
+        guard let week = model.grokWeekly?.percent else { return base }
+        return L10n.tr("%1$@, week %2$d percent", base, Int(week.rounded()))
     }
 
     private func percent(_ value: Double?) -> String {

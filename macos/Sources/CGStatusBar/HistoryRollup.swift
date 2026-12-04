@@ -20,6 +20,8 @@ struct HistoryEvent: Equatable, Sendable {
     var output: Int
     var cacheRead: Int
     var cacheWrite: Int
+    /// Grok turns carry a dollar amount. Claude events leave this at zero.
+    var costUSD: Double = 0
 
     var tokens: Int { input + output + cacheRead + cacheWrite }
     var split: TokenSplit { TokenSplit(input: input, output: output, cacheRead: cacheRead, cacheWrite: cacheWrite) }
@@ -239,6 +241,38 @@ enum HistoryLog {
             }
         }
         return input
+    }
+
+    /// Every recorded Grok turn under `~/.grok/sessions`. Turns are deltas, not running totals.
+    static func grokEvents(root: URL, fileManager: FileManager = .default) -> [HistoryEvent] {
+        guard let enumerator = fileManager.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
+        var events: [HistoryEvent] = []
+        for case let url as URL in enumerator where url.lastPathComponent == "usage.json" {
+            guard let data = try? Data(contentsOf: url) else { continue }
+            events.append(contentsOf: parseGrok(data))
+        }
+        return events
+    }
+
+    static func parseGrok(_ data: Data) -> [HistoryEvent] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sessionID = root["sessionId"] as? String,
+              let turns = root["turns"] as? [[String: Any]]
+        else { return [] }
+        return turns.compactMap { turn in
+            guard let timestamp = parseDate(turn["endedAt"] as? String ?? "") else { return nil }
+            let model = (turn["primaryModelId"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Grok"
+            return HistoryEvent(
+                timestamp: timestamp,
+                model: model,
+                sessionID: sessionID,
+                input: intValue(turn["inputTokens"]),
+                output: intValue(turn["outputTokens"]),
+                cacheRead: intValue(turn["cachedReadTokens"]),
+                cacheWrite: intValue(turn["cacheCreationTokens"]),
+                costUSD: GrokCost.usd(ticks: intValue(turn["costUsdTicks"]))
+            )
+        }
     }
 
     /// Apple's ISO parser stops at three fractional digits; longer ones are trimmed.

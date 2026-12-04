@@ -18,12 +18,23 @@ struct OAuthCredentials: Equatable, Sendable {
     }
 }
 
+struct KeychainLookup: Equatable, Sendable {
+    var credentials: OAuthCredentials?
+    var status: OSStatus
+
+    /// The item exists but this call did not show UI, or the user dismissed it.
+    var needsPrompt: Bool {
+        status == errSecUserCanceled || status == errSecAuthFailed || status == errSecInteractionNotAllowed
+    }
+}
+
 enum CredentialStore {
     static let claudeService = "Claude Code-credentials"
+    static let claudeCodeRefusalKey = "cg-status-bar.claudeCodeKeychainRefused"
 
-    static func loadClaudeCode(now: Date = Date()) -> OAuthCredentials? {
-        guard let data = keychainData(service: claudeService) else { return nil }
-        return parseClaudeCode(data, now: now)
+    static func loadClaudeCode(prompt: Bool, now: Date = Date()) -> KeychainLookup {
+        let read = keychainData(service: claudeService, prompt: prompt)
+        return KeychainLookup(credentials: read.data.flatMap { parseClaudeCode($0, now: now) }, status: read.status)
     }
 
     static func parseClaudeCode(_ data: Data, now: Date = Date()) -> OAuthCredentials? {
@@ -43,6 +54,7 @@ enum CredentialStore {
     }
 
     static func loadApp(now: Date = Date()) -> OAuthCredentials? {
+        migrateLegacyToken()
         guard let data = try? Data(contentsOf: appTokenURL) else { return nil }
         return parseApp(data, now: now)
     }
@@ -82,20 +94,34 @@ enum CredentialStore {
 
     static var appTokenURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/claude-status-bar/token")
+            .appendingPathComponent(".config/cg-status-bar/token")
     }
 
-    private static func keychainData(service: String) -> Data? {
-        let query: [String: Any] = [
+    /// One move from the name this app used before it also showed Grok.
+    private static func migrateLegacyToken() {
+        let legacy = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/claude-status-bar/token")
+        guard !FileManager.default.fileExists(atPath: appTokenURL.path),
+              FileManager.default.fileExists(atPath: legacy.path)
+        else { return }
+        try? FileManager.default.createDirectory(at: appTokenURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.moveItem(at: legacy, to: appTokenURL)
+    }
+
+    private static func keychainData(service: String, prompt: Bool) -> (data: Data?, status: OSStatus) {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        if !prompt {
+            query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
+        }
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess else { return nil }
-        return item as? Data
+        guard status == errSecSuccess else { return (nil, status) }
+        return (item as? Data, status)
     }
 
     private static func expiryDate(_ value: Any?) -> Date? {

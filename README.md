@@ -1,6 +1,6 @@
-# Claude Status Bar
+# CG Status Bar
 
-A macOS menu bar app that shows your Claude usage at a glance: account quota, live sessions, spend and a history that matches Claude Code's `/stats`. Built with SwiftUI and Liquid Glass.
+A macOS menu bar app that shows Claude and Grok usage at a glance: Claude account quota, live sessions for both, spend and history. Claude's history matches Claude Code's `/stats`. Built with SwiftUI and Liquid Glass.
 
 <p align="center">
   <img src="docs/menubar.png" alt="Menu bar icon with 5h and 7d quota meters" height="52"><br><br>
@@ -12,7 +12,7 @@ The interface follows the macOS language: English, Portuguese (Brazil), Spanish,
 
 ## What it shows
 
-- **Menu bar**: the Claude mark with two meters for the 5-hour and 7-day quota windows. A green dot pulses while a session is working.
+- **Menu bar**: the Claude mark with meters for Claude's 5-hour and 7-day quota, plus Grok's weekly credit use when Grok has logged it. A green dot pulses while a session is working. The panel has Claude and Grok sides.
 - **Colors as quota runs out**, the same bands as the terminal statusline, used by the menu bar meters and the panel's rings (the Claude mark stays white while all is green, then turns yellow or red too):
 
   | Usage | Color |
@@ -23,7 +23,7 @@ The interface follows the macOS language: English, Portuguese (Brazil), Spanish,
 
 - **Quota**: 5h and 7d rings with the reset time, per-model weekly limits when the account reports them, and extra usage.
 - **Today**: what you spent today, and what the open sessions cost.
-- **Live sessions**: every running Claude Code session, in the terminal or inside Xcode, with model, project, running time, context-window use, working or idle state, tokens and cost. Click a session to open its folder; Option-click opens it in the terminal.
+- **Live sessions**: every running Claude Code session, in the terminal or inside Xcode, and every running Grok session. Each row shows model, project, running time, and for Claude the context window, working or idle state, tokens and cost. Grok shows tokens and cost from its session files (`costUsdTicks` is 10¹⁰ per dollar). Click a session to open its folder; Option-click opens it in the terminal.
 - **History**, like `/stats`:
   - *Overview*: activity heatmap, favorite model, total tokens, sessions, longest session, active days, streaks and busiest day.
   - *Models*: tokens per day by model, with hover, and each model's share with its input, output and cache split.
@@ -39,11 +39,13 @@ Everything is read locally except the quota:
 | `~/.claude/stats-cache.json` | History up to its last computed day (the file `/stats` reads) |
 | `~/.claude/projects/**/*.jsonl` | Today's history and live session context, tokens and activity |
 | `~/.claude/metrics/costs.jsonl` | Session cost and today's spend (written by the ECC cost-tracker hook) |
-| `ps` / `lsof` | Which Claude Code sessions are running |
-| `open.er-api.com` | USD exchange rates, downloaded at most once a day and cached in `~/Library/Caches/com.cesar.claude-status-bar/` |
+| `~/.grok/sessions/<encoded cwd>/<id>/` | Grok model, tokens, cost and history (`summary.json`, `usage.json`) |
+| `~/.grok/logs/unified.jsonl` | Grok weekly credit percent, from the last billing line |
+| `ps` / `lsof` | Which Claude Code and Grok sessions are running |
+| `open.er-api.com` | USD exchange rates, downloaded at most once a day and cached in `~/Library/Caches/com.cesar.cg-status-bar/` |
 | `~/.claude/.usd_brl` | USD → BRL rate the terminal statusline caches; used first for reais so both show the same amount |
 
-For the quota, the app uses its own sign-in or reads Claude Code's token from the Keychain item `Claude Code-credentials`. Signing in works like Claude Code's own login: **Sign in with Claude** opens the browser, you click **Authorize**, and the browser hands the login back to the app through a one-time local address (`http://localhost:<port>/callback`, reachable only from your Mac), with nothing to copy. If that can't work, **Paste a code instead** shows a `code#state` to paste. It only reads that item and never refreshes it, so Claude Code stays logged in.
+For Claude's quota, the app uses its own sign-in, stored in `~/.config/cg-status-bar/token` (a login saved under the old name is moved once). Signing in works like Claude Code's own login: **Sign in with Claude** opens the browser, you click **Authorize**, and the browser hands the login back to the app through a one-time local address (`http://localhost:<port>/callback`, reachable only from your Mac), with nothing to copy. If that can't work, **Paste a code instead** shows a `code#state` to paste. **Use Claude Code's login** is the only control that may ask for Keychain access to the item `Claude Code-credentials`. The usage timer never raises that dialog. The app only reads that item and never refreshes it, so Claude Code stays logged in.
 
 ## Requirements
 
@@ -53,7 +55,7 @@ For the quota, the app uses its own sign-in or reads Claude Code's token from th
 ## Build and install
 
 ```sh
-make install   # builds macos/build/ClaudeStatusBar.app, copies it to /Applications and opens it
+make install   # builds macos/build/CGStatusBar.app, copies it to /Applications and opens it
 make app       # build the .app only
 make test      # run the test suite
 make dump      # print sessions, history and quota to the terminal, no UI
@@ -65,15 +67,15 @@ For development, from `macos/`:
 
 ```sh
 swift build
-swift run ClaudeStatusBar          # runs without the .app bundle
+swift run CGStatusBar          # runs without the .app bundle
 swift test --filter <testName>     # a single test
 ```
 
-The running app logs to `/tmp/claude-status-bar.log`.
+The running app logs to `/tmp/cg-status-bar.log`.
 
 ## Disclaimer
 
-This is an unofficial, personal project, not affiliated with or endorsed by Anthropic. The quota comes from an undocumented endpoint (`api/oauth/usage`) through the same OAuth client Claude Code uses, so it can stop working whenever Anthropic changes it. Costs are estimates; your Anthropic invoice is what counts.
+This is an unofficial, personal project, not affiliated with or endorsed by Anthropic or SpaceXSI. The quota comes from an undocumented endpoint (`api/oauth/usage`) through the same OAuth client Claude Code uses, so it can stop working whenever Anthropic changes it. Costs are estimates; your Anthropic invoice is what counts.
 
 ## Credits
 

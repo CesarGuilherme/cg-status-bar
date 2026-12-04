@@ -56,7 +56,7 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
             host.trailingAnchor.constraint(equalTo: button.trailingAnchor),
             host.centerYAnchor.constraint(equalTo: button.centerYAnchor),
         ])
-        button.setAccessibilityLabel(L10n.tr("Claude usage"))
+        button.setAccessibilityLabel(L10n.tr("Claude and Grok usage"))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.target = self
         button.action = #selector(statusClick)
@@ -201,13 +201,13 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
 
 private enum Trace {
     static func reset() {
-        FileManager.default.createFile(atPath: "/tmp/claude-status-bar.log", contents: Data())
+        FileManager.default.createFile(atPath: "/tmp/cg-status-bar.log", contents: Data())
     }
 
     static func log(_ message: String) {
         let line = "\(String(format: "%.3f", Date().timeIntervalSince1970)) \(message)\n"
         guard let data = line.data(using: .utf8),
-              let handle = FileHandle(forWritingAtPath: "/tmp/claude-status-bar.log") else { return }
+              let handle = FileHandle(forWritingAtPath: "/tmp/cg-status-bar.log") else { return }
         handle.seekToEndOfFile()
         handle.write(data)
         try? handle.close()
@@ -244,7 +244,7 @@ enum StatusMenus {
     static var quitTitle: String { L10n.tr("Quit") }
 
     static func quitMenu(target: AnyObject, action: Selector) -> NSMenu {
-        let menu = NSMenu(title: "Claude Status Bar")
+        let menu = NSMenu(title: "CG Status Bar")
         let item = NSMenuItem(title: quitTitle, action: action, keyEquivalent: "q")
         item.target = target
         menu.addItem(item)
@@ -266,8 +266,11 @@ enum Dump {
             extra: SessionLogic.transcriptPaths(processes: processes)
         )
         let scanSeconds = Date().timeIntervalSince(started)
+        let grokRoot = home.appendingPathComponent(".grok/sessions")
         let sessions = SessionLogic.attach(
-            SessionLogic.sessions(processes: processes, costs: costs),
+            SessionLogic.sessions(processes: processes, costs: costs) { cwd in
+                GrokSessions.load(sessionsRoot: grokRoot, cwd: cwd)
+            },
             transcripts: transcripts
         )
         await ExchangeRates.refreshIfStale()
@@ -284,7 +287,10 @@ enum Dump {
             let idle = session.lastActivity.map { "idle=\(Int(Date().timeIntervalSince($0)))s" } ?? "idle=-"
             print("- \(session.harness.title) model=\(session.model) project=\(session.project) elapsed=\(session.elapsed) \(cost) \(tokens) \(context) \(idle) working=\(session.isWorking())")
         }
-        print("totals sessions=\(totals.sessions) claude_usd=\(String(format: "%.4f", totals.claudeUSD)) currency=\(exchange.currency) rate=\(String(format: "%.4f", exchange.rate)) open=\(Money.cost(usd: totals.claudeUSD, exchange: exchange)) today=\(Money.cost(usd: CostLog.spentUSD(costs, since: Calendar.current.startOfDay(for: Date())), exchange: exchange))")
+        let grokEvents = HistoryLog.grokEvents(root: grokRoot)
+        let dayStart = Calendar.current.startOfDay(for: Date())
+        let grokToday = grokEvents.filter { $0.timestamp >= dayStart }.reduce(0) { $0 + $1.costUSD }
+        print("totals sessions=\(totals.sessions) claude_usd=\(String(format: "%.4f", totals.claudeUSD)) grok_tokens=\(totals.grokTokens) grok_usd=\(String(format: "%.4f", totals.grokUSD)) currency=\(exchange.currency) rate=\(String(format: "%.4f", exchange.rate)) open=\(Money.cost(usd: totals.claudeUSD, exchange: exchange)) today=\(Money.cost(usd: CostLog.spentUSD(costs, since: dayStart), exchange: exchange)) grok_today=\(Money.cost(usd: grokToday, exchange: exchange))")
         print("transcripts scanned=\(transcripts.count) seconds=\(String(format: "%.2f", scanSeconds)) cache=\(cache != nil) cutoff=\(cache?.cutoff().formatted(date: .numeric, time: .omitted) ?? "-")")
         let claudeInput = HistoryLog.claudeInput(cache: cache, transcripts: transcripts, costsText: claudeText)
         let now = Date()
@@ -300,10 +306,30 @@ enum Dump {
         }
         fflush(stdout)
 
+        let grokInput = HistoryInput(events: grokEvents)
+        for range in HistoryRange.allCases {
+            let snap = HistoryLog.snapshot(input: grokInput, range: range, now: now)
+            print("grok_history \(range.rawValue) tokens=\(Money.tokens(snap.totalTokens)) sessions=\(snap.sessions) active=\(snap.activeDays) favorite=\(ModelMatch.displayName(snap.favoriteModel))")
+        }
+        if let weekly = GrokWeeklyUsage.load(logURL: home.appendingPathComponent(".grok/logs/unified.jsonl")) {
+            print("grok_weekly percent=\(String(format: "%.0f", weekly.percent)) reset=\(weekly.resetsAt?.formatted(date: .abbreviated, time: .shortened) ?? "-")")
+        } else {
+            print("grok_weekly percent=-")
+        }
+
         let credentials: OAuthCredentials?
-        if let app = CredentialStore.loadApp(), !app.isExpired() {
-            credentials = app
-        } else if let claude = CredentialStore.loadClaudeCode(), !claude.isExpired() {
+        if let app = CredentialStore.loadApp() {
+            if app.isExpired() {
+                if let refreshed = try? await OAuthFlow.refresh(app) {
+                    try? CredentialStore.saveApp(refreshed)
+                    credentials = refreshed
+                } else {
+                    credentials = nil
+                }
+            } else {
+                credentials = app
+            }
+        } else if let claude = CredentialStore.loadClaudeCode(prompt: false).credentials, !claude.isExpired() {
             credentials = claude
         } else {
             credentials = nil

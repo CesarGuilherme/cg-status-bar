@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "ClaudeStatusBar",
+    name: "CGStatusBar",
     defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "ClaudeStatusBar",
+            name: "CGStatusBar",
             resources: [.process("Resources")]
         ),
         .testTarget(
-            name: "ClaudeStatusBarTests",
-            dependencies: ["ClaudeStatusBar"],
+            name: "CGStatusBarTests",
+            dependencies: ["CGStatusBar"],
             resources: [.process("fixtures")]
         ),
     ]

@@ -1,6 +1,8 @@
 /* Menu bar */
-"Claude usage" = "Claude usage";
+"Claude and Grok usage" = "Claude and Grok usage";
 "5h %1$@, 7d %2$@. %3$d live sessions" = "5h %1$@, 7d %2$@. %3$d live sessions";
+"5h %1$@, 7d %2$@, week %3$@. %4$d live sessions" = "5h %1$@, 7d %2$@, week %3$@. %4$d live sessions";
+"%1$@, week %2$d percent" = "%1$@, week %2$d percent";
 "5 hours %d percent" = "5 hours %d percent";
 "5 hours, no reading" = "5 hours, no reading";
 "7 days %d percent" = "7 days %d percent";
@@ -11,6 +13,8 @@
 /* Panel */
 "Today" = "Today";
 "Open sessions %@" = "Open sessions %@";
+"Open tokens %@" = "Open tokens %@";
+"No Grok model in use." = "No Grok model in use.";
 "Account quota not read yet." = "Account quota not read yet.";
 "Live" = "Live";
 "%d working" = "%d working";
@@ -28,6 +32,7 @@
 "Extra" = "Extra";
 "active" = "active";
 "Sign in with Claude" = "Sign in with Claude";
+"Use Claude Code's login" = "Use Claude Code's login";
 "Waiting for you to authorize in the browser…" = "Waiting for you to authorize in the browser…";
 "Paste a code instead" = "Paste a code instead";
 "Sign-in didn't finish. Try again." = "Sign-in didn't finish. Try again.";

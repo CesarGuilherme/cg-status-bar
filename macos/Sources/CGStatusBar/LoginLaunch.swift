@@ -6,7 +6,7 @@ import ServiceManagement
 /// LaunchAgent. The file is enough for the next login; loading it now would
 /// open a second menu-bar icon.
 enum LoginLaunch {
-    static let label = "com.cesar.claude-status-bar"
+    static let label = "com.cesar.cg-status-bar"
 
     static func agentURL(home: URL) -> URL {
         home.appendingPathComponent("Library/LaunchAgents/\(label).plist")
@@ -60,7 +60,7 @@ enum LoginLaunch {
         _ = run("/bin/launchctl", ["bootout", target])
     }
 
-    /// Inside `ClaudeStatusBar.app` the system login item works, so the
+    /// Inside `CGStatusBar.app` the system login item works, so the
     /// LaunchAgent is only for `swift run`.
     static var isBundled: Bool {
         Bundle.main.bundleURL.pathExtension == "app"

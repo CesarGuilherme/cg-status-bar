@@ -14,7 +14,7 @@ final class OAuthLoopback: @unchecked Sendable {
     static let successURL = "https://platform.claude.com/oauth/code/success?app=claude-code"
 
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "claude-status-bar.oauth-loopback")
+    private let queue = DispatchQueue(label: "cg-status-bar.oauth-loopback")
     private let lock = NSLock()
     private var ready: CheckedContinuation<UInt16, Error>?
     private var waiter: CheckedContinuation<Callback, Error>?

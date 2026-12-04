@@ -34,8 +34,15 @@ enum ExchangeRates {
     static let maxAge: TimeInterval = 86_400
 
     static var cacheURL: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("com.cesar.claude-status-bar/usd_rates.json")
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let current = caches.appendingPathComponent("com.cesar.cg-status-bar/usd_rates.json")
+        let legacy = caches.appendingPathComponent("com.cesar.claude-status-bar/usd_rates.json")
+        if !FileManager.default.fileExists(atPath: current.path),
+           FileManager.default.fileExists(atPath: legacy.path) {
+            try? FileManager.default.createDirectory(at: current.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.moveItem(at: legacy, to: current)
+        }
+        return current
     }
 
     static func parse(_ data: Data) -> [String: Double]? {

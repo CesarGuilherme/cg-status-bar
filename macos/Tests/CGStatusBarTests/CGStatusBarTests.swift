@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
-@testable import ClaudeStatusBar
+@testable import CGStatusBar
 
 struct UsageModelTests {
     @Test func limitsSupersedeFixedOpusAndSonnet() throws {
@@ -289,7 +289,88 @@ struct SessionTests {
         let totals = OpenTotals.make(sessions)
         #expect(totals.sessions == 3)
         #expect(totals.claudeUSD == 2.0)
-        #expect(SessionLogic.classify("/Users/me/.grok/bin/grok") == nil)
+        #expect(SessionLogic.classify("/Users/me/.grok/bin/grok") == .grok)
+    }
+
+    @Test func grokSessionCarriesModelTokensAndCost() {
+        let process = ProcessSnapshot(
+            pid: 9,
+            elapsed: "04:00",
+            command: "/Users/me/.grok/bin/grok",
+            cwd: "/Volumes/SSD_CESAR/Developer/claude_status_bar",
+            openJSONL: [],
+            envModel: nil
+        )
+        let snap = GrokSnapshot(sessionID: "abc", model: "grok-4.7", tokens: 12_926_641, costUSD: 1.25)
+        let rows = SessionLogic.sessions(processes: [process], costs: []) { cwd in
+            cwd.hasSuffix("claude_status_bar") ? snap : nil
+        }
+        #expect(rows[0].harness == .grok)
+        #expect(rows[0].model == "grok-4.7")
+        #expect(rows[0].tokens == 12_926_641)
+        #expect(rows[0].costUSD == 1.25)
+        #expect(rows[0].project == "claude_status_bar")
+        let totals = OpenTotals.make(rows)
+        #expect(totals.grokTokens == 12_926_641)
+        #expect(totals.grokUSD == 1.25)
+        #expect(totals.claudeUSD == 0)
+    }
+
+    @Test func grokPathMatchesTheOnDiskEncoding() {
+        #expect(GrokPath.encode("/Volumes/SSD_CESAR/Developer/claude_status_bar") == "%2FVolumes%2FSSD_CESAR%2FDeveloper%2Fclaude_status_bar")
+        #expect(GrokPath.encode("/Volumes/SSD_CESAR/Developer/Diario da Cefaleia") == "%2FVolumes%2FSSD_CESAR%2FDeveloper%2FDiario%20da%20Cefaleia")
+    }
+
+    @Test func readsTheNewestGrokSessionForThatCwd() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cwd = "/tmp/proj"
+        let base = root.appendingPathComponent(GrokPath.encode(cwd), isDirectory: true)
+        let older = base.appendingPathComponent("old")
+        let newer = base.appendingPathComponent("new")
+        try FileManager.default.createDirectory(at: older, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: newer, withIntermediateDirectories: true)
+        try """
+        {"current_model_id":"grok-old","last_active_at":"2026-12-01T00:00:00Z","updated_at":"2026-09-01T00:00:00Z"}
+        """.write(to: older.appendingPathComponent("summary.json"), atomically: true, encoding: .utf8)
+        try """
+        {"current_model_id":"grok-4.7","updated_at":"2026-09-29T12:00:00Z"}
+        """.write(to: newer.appendingPathComponent("summary.json"), atomically: true, encoding: .utf8)
+        try """
+        {"session":{"totalTokens":100,"primaryModelId":"grok-4.7-build","costUsdTicks":20000000000}}
+        """.write(to: newer.appendingPathComponent("usage.json"), atomically: true, encoding: .utf8)
+
+        let snap = GrokSessions.load(sessionsRoot: root, cwd: cwd)
+        #expect(snap?.sessionID == "new")
+        #expect(snap?.model == "grok-4.7")
+        #expect(snap?.tokens == 100)
+        #expect(snap?.costUSD == 2)
+    }
+
+    @Test func ticksAreTenBillionPerDollar() {
+        #expect(GrokCost.usd(ticks: 10_000_000_000) == 1)
+        #expect(abs(GrokCost.usd(ticks: 36_304_880_400) - 3.63048804) < 0.0000001)
+    }
+
+    @Test func weeklyCreditComesFromTheBillingLog() throws {
+        let now = try #require(HistoryLog.parseDate("2026-12-01T00:00:00Z"))
+        let line = """
+        {"msg":"billing: fetched credits config","ctx":{"config":{"creditUsagePercent":11,"currentPeriod":{"end":"2026-12-08T14:00:00Z"}}}}
+        """
+        let weekly = try #require(GrokWeeklyUsage.parse(line, now: now))
+        #expect(weekly.percent == 11)
+        #expect(weekly.resetsAt == HistoryLog.parseDate("2026-12-08T14:00:00Z"))
+        let ended = try #require(GrokWeeklyUsage.parse(line, now: HistoryLog.parseDate("2026-12-09T00:00:00Z")!))
+        #expect(ended.percent == 0)
+        #expect(GrokWeeklyUsage.parse("no billing here") == nil)
+    }
+
+    @Test func aDismissedKeychainReadIsNotTriedAgainByTheTimer() {
+        #expect(KeychainLookup(credentials: nil, status: errSecInteractionNotAllowed).needsPrompt)
+        #expect(KeychainLookup(credentials: nil, status: errSecUserCanceled).needsPrompt)
+        #expect(KeychainLookup(credentials: nil, status: errSecAuthFailed).needsPrompt)
+        #expect(!KeychainLookup(credentials: nil, status: errSecItemNotFound).needsPrompt)
+        #expect(!KeychainLookup(credentials: nil, status: errSecSuccess).needsPrompt)
     }
 }
 
@@ -390,9 +471,9 @@ struct PopoverSmokeTests {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("login-launch-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
         #expect(!LoginLaunch.isInstalled(home: home))
-        try LoginLaunch.install(executable: "/tmp/ClaudeStatusBar", home: home)
+        try LoginLaunch.install(executable: "/tmp/CGStatusBar", home: home)
         let saved = try String(contentsOf: LoginLaunch.agentURL(home: home), encoding: .utf8)
-        #expect(saved.contains("/tmp/ClaudeStatusBar"))
+        #expect(saved.contains("/tmp/CGStatusBar"))
         #expect(LoginLaunch.isInstalled(home: home))
         try LoginLaunch.remove(home: home)
         #expect(!LoginLaunch.isInstalled(home: home))
@@ -512,6 +593,30 @@ struct PopoverSmokeTests {
         #expect(StatsCache.parse(Data("{}".utf8)) == nil)
         let noCache = HistoryLog.claudeInput(cache: nil, transcripts: [:], costsText: "", calendar: calendar)
         #expect(noCache.days.isEmpty)
+    }
+
+    @Test func grokTurnsBucketByDayWithoutSummingTwice() throws {
+        let json = """
+        {"sessionId":"g1","turns":[
+          {"endedAt":"2026-09-22T13:14:34.144758+00:00","totalTokens":10,"inputTokens":6,"outputTokens":4,"cachedReadTokens":0,"cacheCreationTokens":0,"primaryModelId":"grok-4.7","costUsdTicks":10000000000},
+          {"endedAt":"2026-09-22T18:00:00.000000+00:00","totalTokens":5,"inputTokens":1,"outputTokens":1,"cachedReadTokens":2,"cacheCreationTokens":1,"primaryModelId":"grok-4.7","costUsdTicks":5000000000}
+        ]}
+        """.data(using: .utf8)!
+        let events = HistoryLog.parseGrok(json)
+        #expect(events.count == 2)
+        #expect(events.map(\.tokens) == [10, 5])
+        #expect(events.map(\.costUSD) == [1, 0.5])
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try #require(HistoryLog.parseDate("2026-09-29T00:00:00Z"))
+        let snapshot = HistoryLog.snapshot(events: events, range: .all, now: now, calendar: calendar)
+        #expect(snapshot.totalTokens == 15)
+        #expect(snapshot.sessions == 1)
+        #expect(snapshot.activeDays == 1)
+        #expect(snapshot.spanDays == 1)
+        #expect(snapshot.favoriteModel == "grok-4.7")
+        #expect(snapshot.cacheRead == 2)
+        #expect(snapshot.cacheWrite == 1)
     }
 
     @Test func readableModelNames() {

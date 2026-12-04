@@ -8,7 +8,7 @@ enum Shell {
         // A pipe deadlocks once `ps` fills it: the Xcode Claude command line is
         // larger than the pipe buffer, and we would be waiting for `ps` to exit
         // before reading. A file has no buffer ceiling.
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("claude-status-bar-\(UUID().uuidString)")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cg-status-bar-\(UUID().uuidString)")
         FileManager.default.createFile(atPath: url.path, contents: nil)
         guard let handle = try? FileHandle(forWritingTo: url) else { return "" }
         process.standardOutput = handle
@@ -41,12 +41,20 @@ enum ProcessProbe {
         let found: [ProcessSnapshot] = text.split(separator: "\n").compactMap { raw in
             let line = String(raw)
             guard let parsed = SessionLogic.parseProcessLine(line),
-                  SessionLogic.classify(parsed.command) != nil
+                  let harness = SessionLogic.classify(parsed.command)
             else { return nil }
             let cwd = workingDirectory(pid: parsed.pid)
-            let hasResume = SessionLogic.sessionID(command: parsed.command, openJSONL: []) != nil
-            let jsonl = hasResume ? [] : openTranscripts(pid: parsed.pid)
-            let envModel = anthropicModel(pid: parsed.pid)
+            // Grok sessions live under ~/.grok, not Claude transcripts or ANTHROPIC_MODEL.
+            let jsonl: [String]
+            let envModel: String?
+            if harness == .grok {
+                jsonl = []
+                envModel = nil
+            } else {
+                let hasResume = SessionLogic.sessionID(command: parsed.command, openJSONL: []) != nil
+                jsonl = hasResume ? [] : openTranscripts(pid: parsed.pid)
+                envModel = anthropicModel(pid: parsed.pid)
+            }
             return ProcessSnapshot(
                 pid: parsed.pid,
                 elapsed: parsed.elapsed,

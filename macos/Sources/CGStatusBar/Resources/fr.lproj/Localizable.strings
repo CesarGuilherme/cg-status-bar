@@ -1,6 +1,8 @@
 /* Menu bar */
-"Claude usage" = "Utilisation de Claude";
+"Claude and Grok usage" = "Utilisation de Claude et de Grok";
 "5h %1$@, 7d %2$@. %3$d live sessions" = "5 h %1$@, 7 j %2$@. %3$d sessions en cours";
+"5h %1$@, 7d %2$@, week %3$@. %4$d live sessions" = "5 h %1$@, 7 j %2$@, semaine %3$@. %4$d sessions en cours";
+"%1$@, week %2$d percent" = "%1$@, semaine %2$d pour cent";
 "5 hours %d percent" = "5 heures, %d pour cent";
 "5 hours, no reading" = "5 heures, aucune mesure";
 "7 days %d percent" = "7 jours, %d pour cent";
@@ -11,6 +13,8 @@
 /* Panel */
 "Today" = "Aujourd’hui";
 "Open sessions %@" = "Sessions ouvertes %@";
+"Open tokens %@" = "Jetons ouverts %@";
+"No Grok model in use." = "Aucun modèle Grok en cours d’utilisation.";
 "Account quota not read yet." = "Quota du compte pas encore lu.";
 "Live" = "En direct";
 "%d working" = "%d en cours";
@@ -28,6 +32,7 @@
 "Extra" = "Extra";
 "active" = "actif";
 "Sign in with Claude" = "Se connecter avec Claude";
+"Use Claude Code's login" = "Utiliser la connexion de Claude Code";
 "Waiting for you to authorize in the browser…" = "En attente de votre autorisation dans le navigateur…";
 "Paste a code instead" = "Coller un code";
 "Sign-in didn't finish. Try again." = "La connexion n’a pas abouti. Réessayez.";

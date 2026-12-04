@@ -4,8 +4,9 @@ import SwiftUI
 struct PopoverView: View {
     @Bindable var model: AppModel
     @Namespace private var glass
+    @State private var side: SessionSide = .claude
 
-    private var shown: [LiveSession] { model.sessions }
+    private var shown: [LiveSession] { model.sessions.on(side) }
     private var shownTotals: OpenTotals { OpenTotals.make(shown) }
 
     var body: some View {
@@ -29,20 +30,50 @@ struct PopoverView: View {
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 10) {
+            sidePicker
             header.glassCard(id: "header", in: glass)
             sessionsSection.glassCard(id: "sessions", in: glass)
             modelSection.glassCard(id: "models", in: glass)
-            HistorySection(input: model.claudeHistory)
+            HistorySection(input: side == .grok ? model.grokHistory : model.claudeHistory)
                 .glassCard(id: "history", in: glass)
             footer
         }
+    }
+
+    private var sidePicker: some View {
+        HStack(spacing: 8) {
+            ForEach(SessionSide.allCases) { item in
+                let selected = item == side
+                let count = model.sessions.on(item).count
+                Button {
+                    side = item
+                } label: {
+                    Text("\(item.title) \(count)")
+                        .font(.callout.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .background {
+                            if selected {
+                                Capsule().fill(Color.primary.opacity(0.12))
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
     }
 
     // MARK: Header
 
     @ViewBuilder
     private var header: some View {
-        if let usage = model.usage {
+        if side == .grok {
+            grokHeader
+        } else if let usage = model.usage {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 14) {
                     QuotaRing(
@@ -83,6 +114,36 @@ struct PopoverView: View {
         }
     }
 
+    private var grokHeader: some View {
+        HStack(spacing: 14) {
+            QuotaRing(
+                title: "wk",
+                percent: model.grokWeekly?.percent,
+                caption: model.grokWeekly?.resetsAt.map {
+                    "↻ \($0.formatted(date: .omitted, time: .shortened))"
+                }
+            )
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                SectionLabel(text: L10n.tr("Today"))
+                Text(Money.cost(usd: model.grokTodayUSD, exchange: model.exchange))
+                    .font(.title2.weight(.semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                Text(L10n.tr("Open tokens %@", Money.tokens(shownTotals.grokTokens)))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                if shownTotals.grokUSD > 0 {
+                    Text(L10n.tr("Open sessions %@", Money.cost(usd: shownTotals.grokUSD, exchange: model.exchange)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
+
     // MARK: Sessions
 
     private var sessionsSection: some View {
@@ -97,7 +158,7 @@ struct PopoverView: View {
                 }
             }
             if shown.isEmpty {
-                Text(L10n.tr("No %@ session open.", "Claude"))
+                Text(L10n.tr("No %@ session open.", side.title))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
@@ -116,7 +177,9 @@ struct PopoverView: View {
     private var modelSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionLabel(text: L10n.tr("By model"))
-            if model.modelRows.isEmpty {
+            if side == .grok {
+                localRollup(ModelRollup.make(shown), empty: L10n.tr("No Grok model in use."))
+            } else if model.modelRows.isEmpty {
                 localRollup(
                     ModelRollup.make(shown),
                     empty: L10n.tr("No weekly window per model."),
@@ -283,7 +346,11 @@ struct PopoverView: View {
                 .disabled(model.busyAuth || model.oauthCode.isEmpty)
             }
         } else if model.authSource == nil {
-            signInButton
+            VStack(alignment: .leading, spacing: 8) {
+                signInButton
+                Button(L10n.tr("Use Claude Code's login")) { model.useClaudeCodeLogin() }
+                    .disabled(model.busyAuth)
+            }
         }
     }
 

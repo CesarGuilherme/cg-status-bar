@@ -22,7 +22,12 @@ final class AppModel {
     var opensAtLogin = false
     var loginNote: String?
     var claudeHistory = HistoryInput()
+    var grokHistory = HistoryInput()
     var todayUSD: Double = 0
+    var grokTodayUSD: Double = 0
+    var grokWeekly: GrokWeekly?
+    /// One Keychain dialog per launch, and only after "Use Claude Code's login".
+    private var keychainPromptedThisLaunch = false
 
     private var transcripts: [String: TranscriptState] = [:]
     private var pendingOAuth: OAuthFlow.Pending?
@@ -106,6 +111,8 @@ final class AppModel {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let costURL = CostLog.defaultURL
         let rateURL = home.appendingPathComponent(".claude/.usd_brl")
+        let grokRoot = home.appendingPathComponent(".grok/sessions")
+        let grokLog = home.appendingPathComponent(".grok/logs/unified.jsonl")
         let previous = transcripts
         let snapshot = await Task.detached(priority: .utility) {
             let processes = ProcessProbe.snapshot()
@@ -119,16 +126,24 @@ final class AppModel {
                 extra: SessionLogic.transcriptPaths(processes: processes)
             )
             let sessions = SessionLogic.attach(
-                SessionLogic.sessions(processes: processes, costs: costs),
+                SessionLogic.sessions(processes: processes, costs: costs) { cwd in
+                    GrokSessions.load(sessionsRoot: grokRoot, cwd: cwd)
+                },
                 transcripts: scanned
             )
             let brlText = try? String(contentsOf: rateURL, encoding: .utf8)
+            let grokEvents = HistoryLog.grokEvents(root: grokRoot)
+            let dayStart = Calendar.current.startOfDay(for: Date())
+            let grokToday = grokEvents.filter { $0.timestamp >= dayStart }.reduce(0) { $0 + $1.costUSD }
             return (
                 sessions,
                 Exchange.current(brlText: brlText, rates: ExchangeRates.load()),
                 HistoryLog.claudeInput(cache: cache, transcripts: scanned, costsText: claudeText),
                 scanned,
-                CostLog.spentUSD(costs, since: Calendar.current.startOfDay(for: Date()))
+                CostLog.spentUSD(costs, since: dayStart),
+                HistoryInput(events: grokEvents),
+                grokToday,
+                GrokWeeklyUsage.load(logURL: grokLog)
             )
         }.value
         sessions = snapshot.0
@@ -136,10 +151,29 @@ final class AppModel {
         claudeHistory = snapshot.2
         transcripts = snapshot.3
         todayUSD = snapshot.4
+        grokHistory = snapshot.5
+        grokTodayUSD = snapshot.6
+        grokWeekly = snapshot.7
         rebuildRows()
     }
 
     func refreshUsage() async {
+        await refreshUsage(allowKeychainPrompt: false)
+    }
+
+    /// The only path that may show the Keychain dialog. One prompt per launch.
+    func useClaudeCodeLogin() {
+        guard !keychainPromptedThisLaunch, !busyAuth else { return }
+        keychainPromptedThisLaunch = true
+        UserDefaults.standard.set(false, forKey: CredentialStore.claudeCodeRefusalKey)
+        busyAuth = true
+        Task {
+            await refreshUsage(allowKeychainPrompt: true)
+            busyAuth = false
+        }
+    }
+
+    private func refreshUsage(allowKeychainPrompt: Bool) async {
         if var app = CredentialStore.loadApp() {
             if app.isExpired() {
                 do {
@@ -154,6 +188,7 @@ final class AppModel {
                 } catch {
                     CredentialStore.deleteApp()
                     appLoginFailed()
+                    return
                 }
             }
             if let current = CredentialStore.loadApp(), !current.isExpired() {
@@ -162,9 +197,22 @@ final class AppModel {
             }
         }
 
-        // The Keychain read can wait on an access prompt; keep it off the main thread.
-        let claudeCode = await Task.detached(priority: .utility) { CredentialStore.loadClaudeCode() }.value
-        if let claude = claudeCode, !claude.isExpired() {
+        if !allowKeychainPrompt, UserDefaults.standard.bool(forKey: CredentialStore.claudeCodeRefusalKey) {
+            authSource = nil
+            if status == nil {
+                status = L10n.tr("Sign in to see the account quota.")
+            }
+            return
+        }
+
+        let lookup = await Task.detached(priority: .utility) {
+            CredentialStore.loadClaudeCode(prompt: allowKeychainPrompt)
+        }.value
+        if lookup.needsPrompt {
+            UserDefaults.standard.set(true, forKey: CredentialStore.claudeCodeRefusalKey)
+        }
+        if let claude = lookup.credentials, !claude.isExpired() {
+            UserDefaults.standard.set(false, forKey: CredentialStore.claudeCodeRefusalKey)
             await apply(claude)
             return
         }
@@ -249,8 +297,7 @@ final class AppModel {
         modelRows = []
         authSource = nil
         lastUpdated = nil
-        status = nil
-        Task { await refreshUsage() }
+        status = L10n.tr("Sign in to see the account quota.")
     }
 
     private func apply(_ credentials: OAuthCredentials) async {
@@ -280,6 +327,8 @@ final class AppModel {
                 CredentialStore.deleteApp()
                 status = UsageClient.message(error, source: .app)
                 authSource = nil
+                usage = nil
+                modelRows = []
             }
         } catch {
             if let error = error as? UsageError, !error.rejectsLogin {
@@ -291,11 +340,14 @@ final class AppModel {
     }
 
     private func appLoginFailed() {
+        usage = nil
+        modelRows = []
+        authSource = nil
         status = L10n.tr("This app's login expired.")
     }
 
     private func rebuildRows() {
-        let claudeModels = sessions.map(\.model)
+        let claudeModels = sessions.filter { $0.harness != .grok }.map(\.model)
         modelRows = ModelMatch.pinLive(usage?.perModelWeekly() ?? [], liveModelIDs: claudeModels)
     }
 
