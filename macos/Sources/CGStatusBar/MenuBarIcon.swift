@@ -7,6 +7,7 @@ struct MenuBarLabel: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { context in
             let working = model.sessions.contains { $0.isWorking(now: context.date) }
+            let showingGrok = shouldShowGrok(at: context.date)
             HStack(spacing: 5) {
                 ClaudeMark()
                     .frame(width: 14, height: 14)
@@ -20,18 +21,28 @@ struct MenuBarLabel: View {
                                 .transition(.scale.combined(with: .opacity))
                         }
                     }
-                VStack(alignment: .leading, spacing: 2) {
-                    MiniMeter(title: "5h", percent: model.usage?.fiveHour?.utilization)
-                    MiniMeter(title: "7d", percent: model.usage?.sevenDay?.utilization)
-                    if model.grokWeekly != nil {
+                if showingGrok {
+                    VStack(alignment: .leading, spacing: 2) {
                         MiniMeter(title: "wk", percent: model.grokWeekly?.percent)
+                        MiniText(title: "G", value: "\(model.sessions.on(.grok).count)")
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        MiniMeter(title: "5h", percent: model.usage?.fiveHour?.utilization)
+                        MiniMeter(title: "7d", percent: model.usage?.sevenDay?.utilization)
                     }
                 }
             }
             .animation(.snappy, value: working)
+            .animation(.snappy, value: showingGrok)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 1)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(
+            Capsule()
+                .fill(Color.black.opacity(0.18))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .help(helpText)
@@ -63,6 +74,12 @@ struct MenuBarLabel: View {
 
     private func percent(_ value: Double?) -> String {
         value.map { "\(Int($0.rounded()))%" } ?? "—"
+    }
+
+    /// Alternates Claude and Grok every 10 seconds for readability.
+    private func shouldShowGrok(at date: Date) -> Bool {
+        guard model.grokWeekly != nil else { return false }
+        return (Int(date.timeIntervalSince1970) / 10) % 2 == 1
     }
 }
 
@@ -114,6 +131,23 @@ private struct MiniMeter: View {
             }
             .frame(width: 26, height: 3.5)
             .animation(.snappy, value: percent)
+        }
+    }
+}
+
+private struct MiniText: View {
+    var title: String
+    var value: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text(title)
+                .font(.system(size: 8, weight: .semibold, design: .rounded))
+                .frame(width: 14, alignment: .trailing)
+            Text(value)
+                .font(.system(size: 8, weight: .semibold, design: .rounded))
+                .frame(width: 26, alignment: .leading)
+                .foregroundStyle(.secondary)
         }
     }
 }

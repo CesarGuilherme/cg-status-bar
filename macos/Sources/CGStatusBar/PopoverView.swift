@@ -52,19 +52,19 @@ struct PopoverView: View {
                         .font(.callout.weight(.semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        .background {
-                            if selected {
-                                Capsule().fill(Color.primary.opacity(0.12))
-                            }
-                        }
+                        .foregroundStyle(selected ? Color.primary : Color.secondary.opacity(0.9))
+                        .background(Capsule().fill(selected ? Color.white.opacity(0.22) : Color.white.opacity(0.08)))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0.35 : 0.18), lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .glassCapsule(id: "side-\(item.rawValue)", in: glass)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
+        .padding(6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(id: "sidePicker", in: glass, padding: 2, radius: 26, interactive: true)
     }
 
     // MARK: Header
@@ -649,13 +649,16 @@ private extension View {
         interactive: Bool = false
     ) -> some View {
         if #available(macOS 26, *) {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             self
                 .padding(padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(shape.fill(Color.white.opacity(0.05)))
                 .glassEffect(
                     interactive ? .regular.interactive() : .regular,
-                    in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    in: shape
                 )
+                .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.7))
                 .glassEffectID(id, in: namespace)
         } else {
             self
@@ -673,6 +676,17 @@ private extension View {
                 .glassEffectID(id, in: namespace)
         } else {
             self.background(.regularMaterial, in: Circle())
+        }
+    }
+
+    @ViewBuilder
+    func glassCapsule(id: String, in namespace: Namespace.ID) -> some View {
+        if #available(macOS 26, *) {
+            self
+                .glassEffect(.regular.interactive(), in: Capsule())
+                .glassEffectID(id, in: namespace)
+        } else {
+            self.background(.regularMaterial, in: Capsule())
         }
     }
 }
