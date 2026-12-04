@@ -469,6 +469,15 @@ private struct SessionCard: View {
                     ContextBar(percent: percent, tokens: session.costUSD == nil ? nil : session.tokens)
                 }
             }
+            .padding(8)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7)
+                    )
+            )
         }
         .contentShape(Rectangle())
         .onTapGesture { open() }
@@ -653,12 +662,12 @@ private extension View {
             self
                 .padding(padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(shape.fill(Color.white.opacity(0.05)))
+                .background(shape.fill(Color.white.opacity(0.08)))
                 .glassEffect(
                     interactive ? .regular.interactive() : .regular,
                     in: shape
                 )
-                .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.7))
+                .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 0.8))
                 .glassEffectID(id, in: namespace)
         } else {
             self

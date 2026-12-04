@@ -193,7 +193,8 @@ enum SessionLogic {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = trimmed.split(whereSeparator: \.isWhitespace).first else { return nil }
         let base = URL(fileURLWithPath: String(first)).lastPathComponent
-        if base == "grok" { return .grok }
+        // Grok can run as `grok`, `grok-agents`, or other grok-* wrappers.
+        if base == "grok" || base.hasPrefix("grok-") { return .grok }
         guard base == "claude" || base.hasPrefix("claude-") else { return nil }
         if trimmed.contains("Xcode/CodingAssistant") || trimmed.contains("XcodeVersions") {
             return .xcode
