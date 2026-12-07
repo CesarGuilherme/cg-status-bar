@@ -84,3 +84,4 @@
 "%@ tokens" = "%@ Tokens";
 "no usage" = "keine Nutzung";
 "Your input and output add up to ~%1$d× the tokens in %2$@" = "Deine Ein- und Ausgaben ergeben ~%1$d× die Tokens von %2$@";
+"History" = "Verlauf";

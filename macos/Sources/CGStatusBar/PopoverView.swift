@@ -1,70 +1,98 @@
 import AppKit
 import SwiftUI
 
+enum PanelSection: CaseIterable, Identifiable {
+    case overview, live, models, history
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .overview: L10n.tr("Overview")
+        case .live: L10n.tr("Live")
+        case .models: L10n.tr("Models")
+        case .history: L10n.tr("History")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .overview: "square.grid.2x2.fill"
+        case .live: "dot.radiowaves.left.and.right"
+        case .models: "cpu.fill"
+        case .history: "chart.bar.fill"
+        }
+    }
+}
+
+/// One Liquid Glass sheet, laid out like the Control Center editor: a sidebar
+/// on the left and the chosen section's tiles on the right.
 struct PopoverView: View {
     @Bindable var model: AppModel
-    @Namespace private var glass
     @State private var side: SessionSide = .claude
+    @State private var section: PanelSection = .overview
 
     private var shown: [LiveSession] { model.sessions.on(side) }
     private var shownTotals: OpenTotals { OpenTotals.make(shown) }
 
     var body: some View {
-        ScrollView {
-            Group {
-                if #available(macOS 26, *) {
-                    GlassEffectContainer(spacing: 10) {
-                        sections
-                    }
-                    .padding(12)
-                    .background(ClearPopoverWindow())
-                } else {
-                    sections
-                        .padding(14)
-                }
-            }
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 188)
+            Divider().opacity(0.5)
+            content
         }
-        .frame(width: 352, alignment: .leading)
-        .frame(maxHeight: 640)
+        .frame(width: StatusBarController.panelSize.width, height: StatusBarController.panelSize.height)
+        .panelSheet()
     }
 
-    private var sections: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sidePicker
-            header.glassCard(id: "header", in: glass)
-            sessionsSection.glassCard(id: "sessions", in: glass)
-            modelSection.glassCard(id: "models", in: glass)
-            HistorySection(input: side == .grok ? model.grokHistory : model.claudeHistory)
-                .glassCard(id: "history", in: glass)
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(SessionSide.allCases) { item in
+                SidebarRow(
+                    title: item.title,
+                    symbol: item == .claude ? "sparkle" : "bolt.fill",
+                    color: item == .claude ? StatsPalette.accent : Color.black,
+                    badge: "\(model.sessions.on(item).count)",
+                    selected: item == side
+                ) { side = item }
+            }
+            Divider().opacity(0.5).padding(.vertical, 6)
+            ForEach(PanelSection.allCases) { item in
+                SidebarRow(
+                    title: item.title,
+                    symbol: item.symbol,
+                    color: Color.gray,
+                    selected: item == section
+                ) { section = item }
+            }
+            Spacer(minLength: 8)
             footer
         }
+        .padding(12)
     }
 
-    private var sidePicker: some View {
-        HStack(spacing: 8) {
-            ForEach(SessionSide.allCases) { item in
-                let selected = item == side
-                let count = model.sessions.on(item).count
-                Button {
-                    side = item
-                } label: {
-                    Text("\(item.title) \(count)")
-                        .font(.callout.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .foregroundStyle(selected ? Color.primary : Color.secondary.opacity(0.9))
-                        .background(Capsule().fill(selected ? Color.white.opacity(0.22) : Color.white.opacity(0.08)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0.35 : 0.18), lineWidth: 0.8))
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if section == .overview { group(L10n.tr("Today")) { header } }
+                if section == .overview || section == .live { sessionsSection }
+                if section == .overview || section == .models { modelSection }
+                if section == .history {
+                    group(L10n.tr("History")) {
+                        HistorySection(input: side == .grok ? model.grokHistory : model.claudeHistory)
+                            .tile()
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .glassCapsule(id: "side-\(item.rawValue)", in: glass)
             }
-            Spacer(minLength: 0)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(id: "sidePicker", in: glass, padding: 2, radius: 26, interactive: true)
+    }
+
+    /// A titled block: the title sits on the sheet, outside the tiles.
+    private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: title)
+            content()
+        }
     }
 
     // MARK: Header
@@ -75,25 +103,17 @@ struct PopoverView: View {
             grokHeader
         } else if let usage = model.usage {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
                     QuotaRing(
                         title: "5h",
                         percent: usage.fiveHour?.utilization,
                         caption: ResetClock.hourMinute(usage.fiveHour?.resetsAt).map { "↻ \($0)" }
                     )
                     QuotaRing(title: "7d", percent: usage.sevenDay?.utilization, caption: nil)
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        SectionLabel(text: L10n.tr("Today"))
-                        Text(Money.cost(usd: model.todayUSD, exchange: model.exchange))
-                            .font(.title2.weight(.semibold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                        Text(L10n.tr("Open sessions %@", Money.cost(usd: shownTotals.claudeUSD, exchange: model.exchange)))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
+                    costTile(
+                        usd: model.todayUSD,
+                        lines: [L10n.tr("Open sessions %@", Money.cost(usd: shownTotals.claudeUSD, exchange: model.exchange))]
+                    )
                 }
                 extraRow(usage.extraUsage)
             }
@@ -111,11 +131,16 @@ struct PopoverView: View {
                 }
                 signIn
             }
+            .tile()
         }
     }
 
     private var grokHeader: some View {
-        HStack(spacing: 14) {
+        var lines = [L10n.tr("Open tokens %@", Money.tokens(shownTotals.grokTokens))]
+        if shownTotals.grokUSD > 0 {
+            lines.append(L10n.tr("Open sessions %@", Money.cost(usd: shownTotals.grokUSD, exchange: model.exchange)))
+        }
+        return HStack(alignment: .top, spacing: 12) {
             QuotaRing(
                 title: "wk",
                 percent: model.grokWeekly?.percent,
@@ -123,25 +148,28 @@ struct PopoverView: View {
                     "↻ \($0.formatted(date: .omitted, time: .shortened))"
                 }
             )
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                SectionLabel(text: L10n.tr("Today"))
-                Text(Money.cost(usd: model.grokTodayUSD, exchange: model.exchange))
-                    .font(.title2.weight(.semibold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text(L10n.tr("Open tokens %@", Money.tokens(shownTotals.grokTokens)))
+            costTile(usd: model.grokTodayUSD, lines: lines)
+        }
+    }
+
+    /// Today's spend as a wide capsule module.
+    private func costTile(usd: Double, lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(Money.cost(usd: usd, exchange: model.exchange))
+                .font(.title2.weight(.semibold))
+                .contentTransition(.numericText())
+            ForEach(lines, id: \.self) { line in
+                Text(line)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                if shownTotals.grokUSD > 0 {
-                    Text(L10n.tr("Open sessions %@", Money.cost(usd: shownTotals.grokUSD, exchange: model.exchange)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
             }
         }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 22)
+        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+        .glassTile(Capsule())
     }
 
     // MARK: Sessions
@@ -161,11 +189,11 @@ struct PopoverView: View {
                 Text(L10n.tr("No %@ session open.", side.title))
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .tile()
             } else {
-                ForEach(shown) { session in
-                    SessionCard(session: session, exchange: model.exchange)
-                    if session.id != shown.last?.id {
-                        Divider().opacity(0.4)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2), spacing: 12) {
+                    ForEach(shown) { session in
+                        SessionCard(session: session, exchange: model.exchange)
                     }
                 }
             }
@@ -177,6 +205,7 @@ struct PopoverView: View {
     private var modelSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionLabel(text: L10n.tr("By model"))
+            VStack(alignment: .leading, spacing: 8) {
             if side == .grok {
                 localRollup(ModelRollup.make(shown), empty: L10n.tr("No Grok model in use."))
             } else if model.modelRows.isEmpty {
@@ -195,6 +224,8 @@ struct PopoverView: View {
                     )
                 }
             }
+            }
+            .tile()
         }
     }
 
@@ -237,41 +268,24 @@ struct PopoverView: View {
     // MARK: Footer
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Toggle(isOn: Binding(
-                    get: { model.opensAtLogin },
-                    set: { model.setOpensAtLogin($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(L10n.tr("Open at Login"))
-                            .font(.callout.weight(.semibold))
-                        Text(model.loginNote ?? (model.opensAtLogin ? L10n.tr("On") : L10n.tr("Off")))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                }
-                .toggleStyle(ModuleToggleStyle(symbol: "laptopcomputer"))
-                .glassCard(id: "login", in: glass, padding: 8, radius: 26, interactive: true)
-
-                quitButton
-            }
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
                 if model.usage != nil, let status = model.status {
                     Text(status)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(3)
                 }
-                if let lastUpdated = model.lastUpdated {
-                    Text(lastUpdated.formatted(date: .omitted, time: .shortened))
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    if let lastUpdated = model.lastUpdated {
+                        Text(lastUpdated.formatted(date: .omitted, time: .shortened))
+                    }
+                    if let source = model.authSource {
+                        Text(source == .claudeCode ? "Claude Code" : L10n.tr("this app's login"))
+                            .lineLimit(1)
+                    }
                 }
-                if let source = model.authSource {
-                    Text(source == .claudeCode ? "Claude Code" : L10n.tr("this app's login"))
-                        .foregroundStyle(.tertiary)
-                }
-                Spacer()
+            }
+            .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
                 Picker("Atualizar", selection: Binding(
                     get: { model.pollingMinutes },
                     set: { model.setPolling($0) }
@@ -287,9 +301,23 @@ struct PopoverView: View {
                     signOutButton
                 }
             }
-            .font(.caption)
+            Toggle(isOn: Binding(
+                get: { model.opensAtLogin },
+                set: { model.setOpensAtLogin($0) }
+            )) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L10n.tr("Open at Login"))
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(2)
+                    Text(model.loginNote ?? (model.opensAtLogin ? L10n.tr("On") : L10n.tr("Off")))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .toggleStyle(ModuleToggleStyle(symbol: "laptopcomputer"))
+            quitButton
         }
-        .padding(.horizontal, 4)
+        .font(.caption)
     }
 
     @ViewBuilder
@@ -375,21 +403,51 @@ struct PopoverView: View {
         }
     }
 
-    /// A round module, like the Control Center's single-action buttons.
     private var quitButton: some View {
-        Button {
+        SidebarRow(title: StatusMenus.quitTitle, symbol: "power", color: Color.red, selected: false) {
             NSApplication.shared.terminate(nil)
-        } label: {
-            Image(systemName: "power")
-                .font(.system(size: 17, weight: .semibold))
-                .frame(width: 52, height: 52)
-                .contentShape(Circle())
+        }
+        .font(.body)
+        .keyboardShortcut("q")
+    }
+}
+
+/// A sidebar entry: colored icon square, title, optional count.
+private struct SidebarRow: View {
+    var title: String
+    var symbol: String
+    var color: Color
+    var badge: String?
+    var selected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(color.gradient))
+                Text(title)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if let badge {
+                    Text(badge)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(selected ? 0.12 : 0))
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .keyboardShortcut("q")
-        .help(StatusMenus.quitTitle)
-        .accessibilityLabel(StatusMenus.quitTitle)
-        .glassCircle(id: "quit", in: glass)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -438,18 +496,13 @@ private struct SessionCard: View {
                     Text(ModelMatch.displayName(session.model))
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
-                    if session.harness != .claude {
-                        Text(session.harness.title)
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.primary.opacity(0.08)))
-                    }
                     Spacer(minLength: 6)
                     if let cost = session.costUSD {
                         Text(Money.cost(usd: cost, exchange: exchange))
                             .font(.callout.monospacedDigit())
                             .contentTransition(.numericText())
+                            .lineLimit(1)
+                            .fixedSize()
                     } else if let tokens = session.tokens {
                         Text(L10n.tr("%@ tok", Money.tokens(tokens)))
                             .font(.caption.monospacedDigit())
@@ -459,9 +512,18 @@ private struct SessionCard: View {
                 HStack(spacing: 6) {
                     Text(session.project)
                         .lineLimit(1)
+                    if session.harness != .claude {
+                        Text(session.harness.title)
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.primary.opacity(0.12)))
+                    }
                     Spacer(minLength: 6)
                     Text(activity(working: working, now: context.date))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .layoutPriority(1)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -469,15 +531,7 @@ private struct SessionCard: View {
                     ContextBar(percent: percent, tokens: session.costUSD == nil ? nil : session.tokens)
                 }
             }
-            .padding(8)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(0.08))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7)
-                    )
-            )
+            .tile(radius: 22, padding: 12)
         }
         .contentShape(Rectangle())
         .onTapGesture { open() }
@@ -565,7 +619,9 @@ private struct QuotaRing: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 54, height: 54)
+            .frame(width: 58, height: 58)
+            .frame(width: 76, height: 76)
+            .glassTile(Circle())
             Text(caption ?? " ")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -638,97 +694,39 @@ private struct SectionLabel: View {
     var text: String
 
     var body: some View {
-        Text(text.uppercased())
+        Text(text)
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
-            .tracking(0.6)
     }
 }
 
 private extension View {
-    /// Liquid Glass card. The id lets the glass flow between shapes when a
-    /// card's contents change size. Radius and padding follow the Control
-    /// Center modules.
+    /// The single sheet behind the whole panel.
     @ViewBuilder
-    func glassCard(
-        id: String,
-        in namespace: Namespace.ID,
-        padding: CGFloat = 14,
-        radius: CGFloat = 24,
-        interactive: Bool = false
-    ) -> some View {
+    func panelSheet() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
         if #available(macOS 26, *) {
-            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-            self
-                .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(shape.fill(Color.white.opacity(0.08)))
-                .glassEffect(
-                    interactive ? .regular.interactive() : .regular,
-                    in: shape
-                )
-                .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 0.8))
-                .glassEffectID(id, in: namespace)
+            self.clipShape(shape).glassEffect(.regular, in: shape)
         } else {
-            self
-                .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            self.background(.regularMaterial, in: shape).clipShape(shape)
         }
     }
 
+    /// A module on the sheet. Clear glass, so it reads as a lens on the sheet
+    /// instead of a second frosted slab.
     @ViewBuilder
-    func glassCircle(id: String, in namespace: Namespace.ID) -> some View {
+    func glassTile(_ shape: some Shape) -> some View {
         if #available(macOS 26, *) {
-            self
-                .glassEffect(.regular.interactive(), in: Circle())
-                .glassEffectID(id, in: namespace)
+            self.glassEffect(.clear, in: shape)
         } else {
-            self.background(.regularMaterial, in: Circle())
+            self.background(Color.primary.opacity(0.07), in: shape)
         }
     }
 
-    @ViewBuilder
-    func glassCapsule(id: String, in namespace: Namespace.ID) -> some View {
-        if #available(macOS 26, *) {
-            self
-                .glassEffect(.regular.interactive(), in: Capsule())
-                .glassEffectID(id, in: namespace)
-        } else {
-            self.background(.regularMaterial, in: Capsule())
-        }
-    }
-}
-
-/// MenuBarExtra paints an opaque material behind the SwiftUI view. Liquid Glass
-/// only refracts what is actually behind the window, so that material has to go.
-private struct ClearPopoverWindow: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { WindowClearView() }
-    func updateNSView(_ nsView: NSView, context: Context) {
-        (nsView as? WindowClearView)?.punch()
-    }
-}
-
-private final class WindowClearView: NSView {
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        punch()
-    }
-
-    override func layout() {
-        super.layout()
-        punch()
-    }
-
-    func punch() {
-        guard let window, let content = window.contentView else { return }
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        content.wantsLayer = true
-        content.layer?.backgroundColor = NSColor.clear.cgColor
-        for subview in content.subviews where subview is NSVisualEffectView {
-            subview.isHidden = true
-        }
+    func tile(radius: CGFloat = 24, padding: CGFloat = 14) -> some View {
+        self
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassTile(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }

@@ -142,8 +142,8 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
         Trace.log("toggle shown frame=\(NSStringFromRect(panel.frame)) visible=\(panel.isVisible) opaque=\(panel.isOpaque) alpha=\(panel.alphaValue)")
     }
 
-    /// PopoverView's width and its maximum height; longer content scrolls.
-    static let panelSize = NSSize(width: 352, height: 640)
+    /// PopoverView's size; longer content scrolls.
+    static let panelSize = NSSize(width: 660, height: 620)
 
     /// The panel is a ScrollView, which has no ideal height: fittingSize is 0
     /// and a host sized from it is 1pt tall and draws nothing. Use a fixed size.
@@ -165,9 +165,8 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        // A transparent window shadows every opaque shape, which outlines each
-        // glass card in dark. The glass draws its own edge.
-        panel.hasShadow = false
+        // The shadow follows the one rounded sheet.
+        panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = host
