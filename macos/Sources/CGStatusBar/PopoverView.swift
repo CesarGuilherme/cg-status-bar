@@ -496,6 +496,13 @@ private struct SessionCard: View {
                     Text(ModelMatch.displayName(session.model))
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
+                    if session.harness == .xcode {
+                        Image(systemName: "hammer.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .help(session.harness.title)
+                            .accessibilityLabel(session.harness.title)
+                    }
                     Spacer(minLength: 6)
                     if let cost = session.costUSD {
                         Text(Money.cost(usd: cost, exchange: exchange))
@@ -512,13 +519,6 @@ private struct SessionCard: View {
                 HStack(spacing: 6) {
                     Text(session.project)
                         .lineLimit(1)
-                    if session.harness != .claude {
-                        Text(session.harness.title)
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.primary.opacity(0.12)))
-                    }
                     Spacer(minLength: 6)
                     Text(activity(working: working, now: context.date))
                         .monospacedDigit()

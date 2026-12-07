@@ -4,7 +4,8 @@ A macOS menu bar app that shows Claude and Grok usage at a glance: Claude accoun
 
 <p align="center">
   <img src="docs/menubar.png" alt="Menu bar icon with 5h and 7d quota meters" height="52"><br><br>
-  <img src="docs/panel.png" alt="The panel: quota rings, live sessions, per-model usage and history" width="352"><br>
+  <img src="docs/panel.png" alt="The panel's Overview: sidebar, quota rings, today's cost, live sessions and per-model usage" width="724"><br>
+  <img src="docs/history.png" alt="The panel's History: activity heatmap and usage numbers" width="724"><br>
   <sub>Screenshots use made-up data.</sub>
 </p>
 
@@ -12,7 +13,8 @@ The interface follows the macOS language: English, Portuguese (Brazil), Spanish,
 
 ## What it shows
 
-- **Menu bar**: the Claude mark with meters for Claude's 5-hour and 7-day quota, plus Grok's weekly credit use when Grok has logged it. A green dot pulses while a session is working. The panel has Claude and Grok sides.
+- **Menu bar**: the Claude mark with meters for Claude's 5-hour and 7-day quota, plus Grok's weekly credit use when Grok has logged it. A green dot pulses while a session is working.
+- **Panel**: one Liquid Glass sheet in the style of the Control Center editor. The sidebar switches between Claude and Grok and between **Overview**, **Live**, **Models** and **History**; the content shows as tiles.
 - **Colors as quota runs out**, the same bands as the terminal statusline, used by the menu bar meters and the panel's rings (the Claude mark stays white while all is green, then turns yellow or red too):
 
   | Usage | Color |
@@ -23,11 +25,11 @@ The interface follows the macOS language: English, Portuguese (Brazil), Spanish,
 
 - **Quota**: 5h and 7d rings with the reset time, per-model weekly limits when the account reports them, and extra usage.
 - **Today**: what you spent today, and what the open sessions cost.
-- **Live sessions**: every running Claude Code session, in the terminal or inside Xcode, and every running Grok session. Each row shows model, project, running time, and for Claude the context window, working or idle state, tokens and cost. Grok shows tokens and cost from its session files (`costUsdTicks` is 10¹⁰ per dollar). Click a session to open its folder; Option-click opens it in the terminal.
+- **Live sessions**: every running Claude Code session, in the terminal or inside Xcode, and every running Grok session. Each tile shows model, project, running time, and for Claude the context window, working or idle state, tokens and cost. Grok shows tokens and cost from its session files (`costUsdTicks` is 10¹⁰ per dollar). A hammer marks sessions running inside Xcode. Click a session to open its folder; Option-click opens it in the terminal.
 - **History**, like `/stats`:
   - *Overview*: activity heatmap, favorite model, total tokens, sessions, longest session, active days, streaks and busiest day.
   - *Models*: tokens per day by model, with hover, and each model's share with its input, output and cache split.
-- **Open at login** and **Quit** buttons in the panel; right-click the icon for Quit as well.
+- **Refresh interval**, **Open at login** and **Quit** at the bottom of the sidebar; right-click the icon for Quit as well.
 
 ## Where the numbers come from
 
