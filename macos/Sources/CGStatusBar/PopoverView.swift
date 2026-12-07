@@ -704,7 +704,7 @@ private extension View {
     /// The single sheet behind the whole panel.
     @ViewBuilder
     func panelSheet() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: StatusBarController.panelCornerRadius, style: .continuous)
         if #available(macOS 26, *) {
             self.clipShape(shape).glassEffect(.regular, in: shape)
         } else {

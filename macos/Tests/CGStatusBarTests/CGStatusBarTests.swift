@@ -635,8 +635,10 @@ struct PopoverSmokeTests {
         let host = try #require(panel.contentView)
         #expect(host.frame.size == StatusBarController.panelSize)
         #expect(panel.frame.size == StatusBarController.panelSize)
-        // One glass sheet, so one window shadow.
-        #expect(panel.hasShadow)
+        // A rectangular system shadow would stick out past the rounded glass.
+        #expect(!panel.hasShadow)
+        #expect(host.layer?.cornerRadius == StatusBarController.panelCornerRadius)
+        #expect(host.layer?.masksToBounds == true)
         // The sign-in code field needs a panel that can take keyboard focus.
         #expect(panel.canBecomeKey)
     }

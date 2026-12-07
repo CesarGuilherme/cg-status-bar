@@ -152,8 +152,12 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
         panel.contentView?.frame = NSRect(origin: .zero, size: panelSize)
     }
 
+    /// Same radius as `panelSheet()` in PopoverView. The AppKit host must clip
+    /// to it, or a rectangular shadow/border peeks out at the corners.
+    static let panelCornerRadius: CGFloat = 30
+
     static func makePanel(model: AppModel) -> NSPanel {
-        let host = NSHostingView(rootView: PopoverView(model: model))
+        let host = RoundedHostingView(rootView: PopoverView(model: model), cornerRadius: panelCornerRadius)
         host.sizingOptions = []
         let panel = KeyablePanel(
             contentRect: NSRect(origin: .zero, size: panelSize),
@@ -165,8 +169,9 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        // The shadow follows the one rounded sheet.
-        panel.hasShadow = true
+        // A transparent window's shadow is always a rectangle; the glass sheet
+        // draws its own edge, so a system shadow would stick out at the corners.
+        panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = host
@@ -219,6 +224,26 @@ private enum Trace {
 final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
+    override func becomeKey() {
+        super.becomeKey()
+        // Becoming key can redraw a rectangular window chrome around a clear
+        // borderless panel; keep the host clipped to the rounded sheet.
+        clipContentToSheet()
+        hasShadow = false
+        invalidateShadow()
+    }
+
+    fileprivate func clipContentToSheet() {
+        guard let view = contentView else { return }
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.clear.cgColor
+        view.layer?.cornerRadius = StatusBarController.panelCornerRadius
+        view.layer?.masksToBounds = true
+        if #available(macOS 11, *) {
+            view.layer?.cornerCurve = .continuous
+        }
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let action: Selector? = switch (event.modifierFlags.intersection(.deviceIndependentFlagsMask), event.charactersIgnoringModifiers) {
         case (.command, "x"): #selector(NSText.cut(_:))
@@ -231,6 +256,48 @@ final class KeyablePanel: NSPanel {
         }
         if let action, NSApp.sendAction(action, to: nil, from: self) { return true }
         return super.performKeyEquivalent(with: event)
+    }
+}
+
+/// Keeps AppKit drawing inside the same continuous rounded rect as the SwiftUI glass sheet.
+private final class RoundedHostingView<Content: View>: NSHostingView<Content> {
+    private let cornerRadius: CGFloat
+
+    init(rootView: Content, cornerRadius: CGFloat) {
+        self.cornerRadius = cornerRadius
+        super.init(rootView: rootView)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+        refreshMask()
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    required init(rootView: Content) {
+        self.cornerRadius = StatusBarController.panelCornerRadius
+        super.init(rootView: rootView)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+        refreshMask()
+    }
+
+    override func layout() {
+        super.layout()
+        refreshMask()
+    }
+
+    private func refreshMask() {
+        wantsLayer = true
+        guard let layer else { return }
+        layer.backgroundColor = NSColor.clear.cgColor
+        layer.cornerRadius = cornerRadius
+        layer.masksToBounds = true
+        if #available(macOS 11, *) {
+            layer.cornerCurve = .continuous
+        }
     }
 }
 
